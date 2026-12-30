@@ -33,6 +33,7 @@ import com.route.ecommercec20.core.theme.AppTheme
 import com.route.ecommercec20.core.theme.AppTypo
 import com.route.ecommercec20.features.auth.presentation.login.LoginView
 import com.route.ecommercec20.features.auth.presentation.register.RegisterView
+import com.route.ecommercec20.features.commerce.domain.enitites.Product
 import com.route.ecommercec20.features.commerce.presentation.categories.CategoriesView
 import com.route.ecommercec20.features.commerce.presentation.home.HomeView
 import com.route.ecommercec20.features.commerce.presentation.main.MainShellView
@@ -42,7 +43,10 @@ import com.route.ecommercec20.features.order.presentation.cart.CartActions
 import com.route.ecommercec20.features.order.presentation.cart.CartUIEvents
 import com.route.ecommercec20.features.order.presentation.cart.CartViewModel
 import com.route.ecommercec20.features.profile.presentation.ProfileView
+import com.route.ecommercec20.features.wishlist.presentation.WishlistActions
+import com.route.ecommercec20.features.wishlist.presentation.WishlistEvents
 import com.route.ecommercec20.features.wishlist.presentation.WishlistView
+import com.route.ecommercec20.features.wishlist.presentation.WishlistViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -52,17 +56,20 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var cartViewModel: CartViewModel
 
+    @Inject
+    lateinit var wishlistViewModel: WishlistViewModel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            AppNavigation(cartViewModel = cartViewModel)
+            AppNavigation(cartViewModel, wishlistViewModel)
         }
     }
 }
 
 @Composable
-fun AppNavigation(cartViewModel: CartViewModel) {
+fun AppNavigation(cartViewModel: CartViewModel, wishlistViewModel: WishlistViewModel) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val cartState by cartViewModel.stateFlow.collectAsStateWithLifecycle()
@@ -107,6 +114,25 @@ fun AppNavigation(cartViewModel: CartViewModel) {
         }
     }
 
+    val wishlistState by wishlistViewModel.stateFlow.collectAsStateWithLifecycle()
+    val favoriteIds = wishlistState.ids
+    val onToggleFavorite: (Product) -> Unit = {
+        wishlistViewModel.doAction(WishlistActions.Toggle(it))
+    }
+
+    LaunchedEffect(wishlistViewModel, isAuthScreen) {
+        wishlistViewModel.uiEvents.collect { event ->
+            if (isAuthScreen) return@collect
+            when (event) {
+                is WishlistEvents.ShowError ->
+                    snackbarHostState.showSnackbar(event.error.message)
+                WishlistEvents.SessionExpired -> navController.navigate(LoginRoute) {
+                    popUpTo<HomeRoute> { inclusive = true }
+                }
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = AppTheme.ColorScheme,
         typography = AppTypo(),
@@ -122,6 +148,7 @@ fun AppNavigation(cartViewModel: CartViewModel) {
                         onRegisterNav = { navController.navigate(RegisterRoute) },
                         onHomeNav = {
                             cartViewModel.doAction(CartActions.GetCartAction)
+                            wishlistViewModel.doAction(WishlistActions.NewSession)
                             navController.navigate(HomeRoute) {
                                 popUpTo<LoginRoute> { inclusive = true }
                             }
@@ -138,6 +165,8 @@ fun AppNavigation(cartViewModel: CartViewModel) {
                         cartItemCount = cartState.totalItemCount,
                         homeContent = { searchQuery, onViewAllCategories ->
                             HomeView(
+                                favoriteIds = favoriteIds,
+                                onToggleFavorite = onToggleFavorite,
                                 searchQuery = searchQuery,
                                 onViewAllCategories = onViewAllCategories,
                                 onCategoryClick = { category ->
@@ -179,12 +208,30 @@ fun AppNavigation(cartViewModel: CartViewModel) {
                                 },
                             )
                         },
-                        wishlistContent = { searchQuery -> WishlistView(searchQuery = searchQuery) },
+                        wishlistContent = { searchQuery ->
+                            // Refresh whenever the tab is opened
+                            LaunchedEffect(Unit) {
+                                wishlistViewModel.doAction(WishlistActions.Load)
+                            }
+                            WishlistView(
+                                searchQuery = searchQuery,
+                                state = wishlistState,
+                                onRetry = { wishlistViewModel.doAction(WishlistActions.Load) },
+                                onToggleFavorite = onToggleFavorite,
+                                onProductClick = { navController.navigate(ProductDetailsRoute(it)) },
+                                cartQuantities = cartQuantities,
+                                onAddToCart = onAddToCart,
+                                onUpdateCartQuantity = onUpdateCartQuantity,
+                                onRemoveFromCart = onRemoveFromCart,
+                            )
+                        },
                         profileContent = { ProfileView() },
                     )
                 }
                 composable<ProductListRoute> {
                     ProductListView(
+                        favoriteIds = favoriteIds,
+                        onToggleFavorite = onToggleFavorite,
                         onBackClick = { navController.popBackStack() },
                         onProductClick = { productId ->
                             navController.navigate(ProductDetailsRoute(productId))
@@ -198,6 +245,8 @@ fun AppNavigation(cartViewModel: CartViewModel) {
                 }
                 composable<ProductDetailsRoute> {
                     ProductDetailsView(
+                        favoriteIds = favoriteIds,
+                        onToggleFavorite = onToggleFavorite,
                         onBackClick = { navController.navigateUp() },
                         cartItemCount = cartState.totalItemCount,
                         cartQuantities = cartQuantities,

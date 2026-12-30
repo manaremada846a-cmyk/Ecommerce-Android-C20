@@ -85,4 +85,5 @@
     <string name="cd_remove_from_cart">إزالة من السلة</string>
     <string name="cd_category_banner">بانر ترويجي لفئة %1$s</string>
     <string name="cd_subcategory_item">الفئة الفرعية %1$s</string>
+    <string name="wishlist_retry">إعادة المحاولة</string>
 </resources>

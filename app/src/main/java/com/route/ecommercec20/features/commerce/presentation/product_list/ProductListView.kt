@@ -56,6 +56,8 @@ fun ProductListView(
     onAddToCart: ((productId: String, unitPrice: Double) -> Unit)? = null,
     onUpdateCartQuantity: ((productId: String, count: Int) -> Unit)? = null,
     onRemoveFromCart: ((productId: String) -> Unit)? = null,
+        favoriteIds: Set<String> = emptySet(),
+    onToggleFavorite: (Product) -> Unit = {},
     viewModel: ProductListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.stateFlow.collectAsStateWithLifecycle()
@@ -96,8 +98,11 @@ fun ProductListView(
     }
 
     ProductListContent(
-        state = state,
-        onAction = viewModel::doAction,
+       state = state.copy(favoriteProductIds = favoriteIds),
+      onAction = {
+    if (it is ProductListActions.ToggleFavoriteAction) onToggleFavorite(it.product)
+    else viewModel.doAction(it)
+},
         snackbarHostState = snackbarHostState,
         cartItemCount = cartItemCount,
         cartQuantities = cartQuantities,

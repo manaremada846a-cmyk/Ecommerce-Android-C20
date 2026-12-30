@@ -85,4 +85,5 @@
     <string name="cd_remove_from_cart">Remove from cart</string>
     <string name="cd_category_banner">%1$s promotional banner</string>
     <string name="cd_subcategory_item">%1$s subcategory</string>
+    <string name="wishlist_retry">Retry</string>
 </resources>
